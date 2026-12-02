@@ -36,6 +36,22 @@ def _client() -> SebClient:
         )
     return _state["client"]  # type: ignore[return-value]
 
+def _drop_client() -> None:
+    """Forget the current client, closing it best-effort.
+
+    Called before attaching/launching again (so Playwright instances do not
+    stack) and when a call proves the CDP connection is stale (e.g. the browser
+    was restarted between calls).
+    """
+    client = _state["client"]
+    _state["client"] = None
+    if client is None:
+        return
+    try:
+        client.close()
+    except Exception:  # noqa: BLE001
+        pass
+
 
 def _sanitise(value):
     """Make settings JSON-safe (bytes -> base64 marker)."""
@@ -380,12 +396,14 @@ def build_server() -> McpServer:
 def _launch(args: dict) -> dict:
     kwargs = {k: args[k] for k in ("channel", "executable_path", "url") if args.get(k) is not None}
     kwargs["headless"] = args.get("headless", True)
+    _drop_client()
     _state["client"] = SebClient.launch(**kwargs)
     return {"attached": True, "page": _state["client"].info()}
 
 
 def _attach(args: dict) -> dict:
     endpoint = args.get("endpoint", "http://127.0.0.1:9222")
+    _drop_client()
     _state["client"] = SebClient.attach(endpoint, page_index=int(args.get("page_index", 0)))
     return {"attached": True, "endpoint": endpoint, "tabs": _state["client"].tabs()}
 
@@ -393,6 +411,7 @@ def _attach(args: dict) -> dict:
 def _launch_app(args: dict) -> dict:
     kwargs = {k: args[k] for k in ("root", "config", "mode", "electron_bin") if args.get(k) is not None}
     kwargs["port"] = int(args.get("port", 9222))
+    _drop_client()
     _state["client"] = SebClient.launch_app(**kwargs)
     return {"attached": True, "tabs": _state["client"].tabs()}
 
@@ -404,13 +423,18 @@ def _status() -> dict:
     try:
         return {"attached": True, "page": client.info(), "tabs": client.tabs()}
     except Exception as exc:  # noqa: BLE001
-        return {"attached": True, "error": str(exc)}
+        # The CDP connection died (typically because the browser restarted
+        # between calls). Drop it so the next attach starts clean.
+        _drop_client()
+        return {
+            "attached": False,
+            "error": str(exc),
+            "hint": "The connection went stale; call browser_attach again.",
+        }
 
 
 def _close() -> dict:
-    if _state["client"] is not None:
-        _state["client"].close()
-        _state["client"] = None
+    _drop_client()
     return {"closed": True}
 
 
