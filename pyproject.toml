@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sebapi"
+version = "0.1.0"
+description = "Python library to drive the NSEB Safe Exam Browser client and its .seb configs programmatically, plus an MCP server adapter."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = ["playwright"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+sebapi-mcp = "sebapi.mcp:main"
+
+[project.urls]
+Homepage = "https://github.com/manoedinata/sebapi"
+
+[tool.setuptools]
+packages = ["sebapi"]
